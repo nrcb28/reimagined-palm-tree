@@ -1,0 +1,30 @@
+name: Verificación
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  comprobar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Validar el DTD y ordenar los vuelos con XSLT
+        run: |
+          python3 -m venv --system-site-packages "$RUNNER_TEMP/xml"
+          py="$RUNNER_TEMP/xml/bin/python"
+          "$py" -c 'import lxml.etree' || "$py" -m pip install --only-binary=:all: lxml==6.0.2
+          "$py" - <<'PY'
+          from lxml import etree
+
+          parser = etree.XMLParser(dtd_validation=True, no_network=True, resolve_entities=False)
+          doc = etree.parse('panel_vuelos.xml', parser)
+          transform = etree.XSLT(etree.parse('panel.xsl'), access_control=etree.XSLTAccessControl.DENY_ALL)
+          doc.getroot()[:] = doc.getroot()[::-1]
+          result = transform(doc)
+          assert result.xpath('//tbody/tr/td[1]/text()') == ['V22', 'V23']
+          PY
